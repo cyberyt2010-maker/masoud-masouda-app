@@ -12,8 +12,33 @@ android {
         applicationId = "com.masoudmasouda.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1-prototype"
+        versionCode = 5
+        versionName = "0.5"
+    }
+
+    // توقيع ثابت: التحديثات تثبت فوق القديمة بلا حذف الحزمة المنزلة
+    signingConfigs {
+        create("masoud") {
+            val ks = System.getenv("MASOUD_KEYSTORE_PATH")
+            if (!ks.isNullOrBlank()) {
+                storeFile = file(ks)
+                storePassword = System.getenv("MASOUD_KEYSTORE_PASS")
+                keyAlias = "masoud"
+                keyPassword = System.getenv("MASOUD_KEYSTORE_PASS")
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (!System.getenv("MASOUD_KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("masoud")
+            }
+        }
+        release {
+            if (!System.getenv("MASOUD_KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("masoud")
+            }
+        }
     }
 
     buildFeatures {
