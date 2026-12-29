@@ -18,20 +18,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Install Android 35
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Restore signing key
-        env:
-          MASOUD_KEYSTORE_B64: ${{ secrets.MASOUD_KEYSTORE_B64 }}
-        run: echo "$MASOUD_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/masoud.jks"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build debug APK
-        env:
-          MASOUD_KEYSTORE_PATH: ${{ runner.temp }}/masoud.jks
-          MASOUD_KEYSTORE_PASS: ${{ secrets.MASOUD_KEYSTORE_PASS }}
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK

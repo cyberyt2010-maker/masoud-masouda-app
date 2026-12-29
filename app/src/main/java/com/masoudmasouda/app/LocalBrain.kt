@@ -42,7 +42,7 @@ class LocalBrain(private val context: Context) {
             try {
                 val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
                 val mi = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
-                if (engine == null && mi.availMem < 450L * 1024 * 1024) {
+                if (engine == null && mi.availMem < 180L * 1024 * 1024) {
                     return@withContext "ذاكرة الهاتف ممتلئة درك (${mi.availMem / (1024 * 1024)}MB خالية). سكر التطبيقات المفتوحة وعاود كلمني، باش ما نطيحش."
                 }
                 if (engine == null || loadedPath != model.absolutePath) {
@@ -51,7 +51,7 @@ class LocalBrain(private val context: Context) {
                         EngineConfig(
                             modelPath = model.absolutePath,
                             backend = Backend.CPU(),
-                            maxNumTokens = 1024,
+                            maxNumTokens = 512,
                             cacheDir = context.cacheDir.path
                         )
                     ).also { it.initialize() }
