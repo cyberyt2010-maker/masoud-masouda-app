@@ -131,8 +131,8 @@ fun RobotFaceCanvas(
                     onDrag = { change, dragAmount ->
                         change.consume()
                         dragOffset = Offset(
-                            (dragOffset.x + dragAmount.x).coerceIn(-160f, 160f),
-                            (dragOffset.y + dragAmount.y).coerceIn(-160f, 160f)
+                            (dragOffset.x + dragAmount.x).coerceIn(-90f, 90f),
+                            (dragOffset.y + dragAmount.y).coerceIn(-90f, 90f)
                         )
                         onDragOffset(dragOffset)
                     }
@@ -144,7 +144,7 @@ fun RobotFaceCanvas(
 
         val w = size.width
         val h = size.height
-        val baseUnit = minOf(w, h) * 0.24f
+        val baseUnit = minOf(w, h) * 0.185f
         val eyeWidth = baseUnit * 1.05f
         val eyeHeight = baseUnit * 1.02f * eyeHeightScale
         val eyeGap = baseUnit * 0.34f
@@ -155,8 +155,12 @@ fun RobotFaceCanvas(
         val dizzyOffsetY = if (emotion == RobotEmotion.DIZZY) sin(breathPhase * 3f) * 14f else 0f
         val breathY = sin(breathPhase) * 8f
 
-        val centerX = w / 2f + (w * hideOffsetX) + animatedDragX + shakeX + dizzyOffsetX + variationLookX
-        val centerY = h / 2f + animatedDragY + breathY + dizzyOffsetY
+        val faceHalfW = baseUnit * 1.75f
+        val faceHalfH = baseUnit * 1.45f
+        val centerX = (w / 2f + (w * hideOffsetX) + animatedDragX + shakeX + dizzyOffsetX + variationLookX)
+            .coerceIn(faceHalfW, (w - faceHalfW).coerceAtLeast(faceHalfW))
+        val centerY = (h / 2f + animatedDragY + breathY + dizzyOffsetY)
+            .coerceIn(faceHalfH + 70f, (h - faceHalfH - 70f).coerceAtLeast(faceHalfH + 70f))
 
         drawIntoCanvas { canvas ->
             val nc = canvas.nativeCanvas
