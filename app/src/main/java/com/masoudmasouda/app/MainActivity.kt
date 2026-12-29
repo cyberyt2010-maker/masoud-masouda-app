@@ -5,7 +5,14 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -63,6 +70,45 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
     var showDownloadSheet by remember { mutableStateOf(false) }
     var showMonitoringGallery by remember { mutableStateOf(false) }
     var selectedPhoto by remember { mutableStateOf<MonitoringPhoto?>(null) }
+    var replyText by remember { mutableStateOf("") }
+    val brain = remember { LocalBrain(context) }
+    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    DisposableEffect(Unit) {
+        var engine: TextToSpeech? = null
+        engine = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                engine?.language = Locale("ar")
+                tts = engine
+            }
+        }
+        onDispose { engine?.shutdown() }
+    }
+    fun speak(text: String) {
+        tts?.setPitch(if (activeCharacter == CharacterType.MASOUD) 0.85f else 1.25f)
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "masoud-reply")
+    }
+    fun askBrain(text: String) {
+        if (text.isBlank()) return
+        val detected = detectEmotionFromText(text)
+        emotion = RobotEmotion.THINKING
+        variationSeed = variationGen.nextVariation(RobotEmotion.THINKING)
+        replyText = "هممم..."
+        scope.launch {
+            val answer = brain.reply(text, activeCharacter)
+            replyText = answer
+            emotion = if (detected == RobotEmotion.THINKING || detected == RobotEmotion.LISTENING) RobotEmotion.SPEAKING else detected
+            variationSeed = variationGen.nextVariation(emotion)
+            speak(answer)
+            delay(4000)
+            emotion = RobotEmotion.CALM
+        }
+    }
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) askBrain(spoken)
+        }
+    }
 
     val monitoringPhotos = remember {
         mutableStateListOf(
@@ -185,17 +231,43 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
             }
         }
 
-        // 4. زر الكيبورد الصغير بالأسفل (صوتي أولاً)
-        if (!showKeyboardBar) {
-            SmallFloatingActionButton(
-                onClick = { showKeyboardBar = true },
+        // فقاعة الرد النصي
+        if (replyText.isNotBlank()) {
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 24.dp),
-                containerColor = Color.Gray.copy(alpha = 0.28f),
-                contentColor = activeCharacter.primaryGlow
+                    .padding(bottom = 96.dp, start = 24.dp, end = 24.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.Gray.copy(alpha = 0.30f))
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) { Text(replyText, color = Color.White) }
+        }
+
+        // 4. زر الكيبورد الصغير بالأسفل (صوتي أولاً)
+        if (!showKeyboardBar) {
+            Row(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(Icons.Default.Keyboard, contentDescription = "كتابة")
+                SmallFloatingActionButton(
+                    onClick = {
+                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-DZ")
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, "اهدر، راني نسمع فيك")
+                        }
+                        try { speechLauncher.launch(intent) } catch (e: Exception) {
+                            replyText = "خدمة التعرف على الصوت ما هيش متوفرة في هاد الهاتف، اكتبلي بالكيبورد."
+                        }
+                    },
+                    containerColor = Color.Gray.copy(alpha = 0.28f),
+                    contentColor = activeCharacter.primaryGlow
+                ) { Icon(Icons.Default.Mic, contentDescription = "كلام") }
+                SmallFloatingActionButton(
+                    onClick = { showKeyboardBar = true },
+                    containerColor = Color.Gray.copy(alpha = 0.28f),
+                    contentColor = activeCharacter.primaryGlow
+                ) { Icon(Icons.Default.Keyboard, contentDescription = "كتابة") }
             }
         } else {
             Row(
@@ -220,20 +292,9 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
                 )
                 IconButton(onClick = {
                     if (keyboardInput.isNotBlank()) {
-                        val detected = detectEmotionFromText(keyboardInput)
-                        emotion = detected
-                        variationSeed = variationGen.nextVariation(detected)
+                        val text = keyboardInput
                         keyboardInput = ""
-                        scope.launch {
-                            delay(1500)
-                            if (detected == RobotEmotion.THINKING || detected == RobotEmotion.LISTENING) {
-                                emotion = RobotEmotion.SPEAKING
-                                delay(2000)
-                            } else {
-                                delay(2500)
-                            }
-                            emotion = RobotEmotion.CALM
-                        }
+                        askBrain(text)
                     }
                     showKeyboardBar = false
                 }) {
