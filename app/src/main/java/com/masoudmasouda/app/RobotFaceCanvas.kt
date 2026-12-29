@@ -162,7 +162,7 @@ fun RobotFaceCanvas(
             val nc = canvas.nativeCanvas
             nc.save()
             // دوران مضاد لميلان الهاتف ليبقى الوجه مستقيماً ومقابلاً للمستخدم
-            nc.rotate(-tiltDegrees + variationTilt, centerX, centerY)
+            nc.rotate(tiltDegrees + variationTilt, centerX, centerY)
 
             // فرشة التوهج النيوني (مطابقة لتوهج الفيديو)
             val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

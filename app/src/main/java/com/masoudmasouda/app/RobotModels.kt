@@ -65,7 +65,8 @@ data class ModelComponent(
     val id: String,
     val url: String,
     val fileName: String,
-    val expectedSha256: String? = null // يضاف عند التثبيت النهائي للتحقق
+    val expectedSha256: String? = null,
+    val expectedBytes: Long = 0L
 )
 
 data class ModelBundle(
@@ -89,8 +90,9 @@ object ModelCatalog {
             components = listOf(
                 ModelComponent(
                     id = "core_light",
-                    url = "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/Gemma3-1B-IT_multi-prefill-seq_q4_ekv4096.litertlm",
-                    fileName = "core_light.litertlm"
+                    url = "https://huggingface.co/lotapa/gemma3-1b-it-int4.litertlm/resolve/main/gemma3-1b-it-int4.litertlm",
+                    fileName = "core_light.litertlm",
+                    expectedBytes = 584417280L
                 )
             )
         ),
@@ -104,7 +106,8 @@ object ModelCatalog {
                 ModelComponent(
                     id = "core_balanced",
                     url = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
-                    fileName = "core_balanced.litertlm"
+                    fileName = "core_balanced.litertlm",
+                    expectedBytes = 2481831936L
                 )
             )
         ),
@@ -118,7 +121,8 @@ object ModelCatalog {
                 ModelComponent(
                     id = "core_strong",
                     url = "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm",
-                    fileName = "core_strong.litertlm"
+                    fileName = "core_strong.litertlm",
+                    expectedBytes = 3486040064L
                 )
             )
         )

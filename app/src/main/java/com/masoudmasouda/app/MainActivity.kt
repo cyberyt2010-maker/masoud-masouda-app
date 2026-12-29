@@ -60,7 +60,6 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
     var tickleCount by remember { mutableIntStateOf(0) }
     var showKeyboardBar by remember { mutableStateOf(false) }
     var keyboardInput by remember { mutableStateOf("") }
-    var showTestPanel by remember { mutableStateOf(false) }
     var showDownloadSheet by remember { mutableStateOf(false) }
     var showMonitoringGallery by remember { mutableStateOf(false) }
     var selectedPhoto by remember { mutableStateOf<MonitoringPhoto?>(null) }
@@ -83,7 +82,7 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
                 val y = e.values[1]
                 val z = e.values[2]
                 tiltDegrees = Math.toDegrees(atan2(x.toDouble(), y.toDouble())).toFloat()
-                    .coerceIn(-45f, 45f)
+                    .coerceIn(-90f, 90f)
                 val gForce = sqrt(x * x + y * y + z * z) / SensorManager.GRAVITY_EARTH
                 if (gForce > 2.4f && emotion != RobotEmotion.DIZZY) {
                     emotion = RobotEmotion.DIZZY
@@ -183,47 +182,6 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
                     modifier = Modifier.clip(CircleShape).background(Color.Gray.copy(alpha = 0.22f))
                 ) { Icon(Icons.Default.Download, contentDescription = "الحزم", tint = activeCharacter.primaryGlow) }
 
-                IconButton(
-                    onClick = { showTestPanel = !showTestPanel },
-                    modifier = Modifier.clip(CircleShape).background(Color.Gray.copy(alpha = 0.22f))
-                ) { Icon(Icons.Default.Tune, contentDescription = "اختبار الحالات", tint = activeCharacter.primaryGlow) }
-            }
-        }
-
-        // 3. شريط اختبار الـ 14 حالة + القبعة
-        if (showTestPanel) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 86.dp)
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.72f))
-                    .padding(vertical = 8.dp)
-            ) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    item {
-                        FilterChip(
-                            selected = accessory == RobotAccessory.GUARD_CAP,
-                            onClick = {
-                                accessory = if (accessory == RobotAccessory.NONE) RobotAccessory.GUARD_CAP else RobotAccessory.NONE
-                            },
-                            label = { Text("قبعة") }
-                        )
-                    }
-                    items(RobotEmotion.entries) { state ->
-                        FilterChip(
-                            selected = emotion == state,
-                            onClick = {
-                                emotion = state
-                                variationSeed = variationGen.nextVariation(state)
-                            },
-                            label = { Text(state.labelAr) }
-                        )
-                    }
-                }
             }
         }
 
@@ -262,12 +220,18 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
                 )
                 IconButton(onClick = {
                     if (keyboardInput.isNotBlank()) {
-                        emotion = RobotEmotion.THINKING
+                        val detected = detectEmotionFromText(keyboardInput)
+                        emotion = detected
+                        variationSeed = variationGen.nextVariation(detected)
                         keyboardInput = ""
                         scope.launch {
                             delay(1500)
-                            emotion = RobotEmotion.SPEAKING
-                            delay(2000)
+                            if (detected == RobotEmotion.THINKING || detected == RobotEmotion.LISTENING) {
+                                emotion = RobotEmotion.SPEAKING
+                                delay(2000)
+                            } else {
+                                delay(2500)
+                            }
                             emotion = RobotEmotion.CALM
                         }
                     }
@@ -393,6 +357,12 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
                                     Text(bundle.storageNotice, style = MaterialTheme.typography.labelSmall, color = Color(0xFFFFCA28))
                                     Spacer(Modifier.height(10.dp))
 
+                                    val savedMb = downloadManager.existingBytes(bundle) / (1024 * 1024)
+                                    val totalMb = bundle.components.sumOf { it.expectedBytes } / (1024 * 1024)
+                                    if (dlState.activeTierId != bundle.tierId && savedMb > 0) {
+                                        Text("تقدم محفوظ: ${savedMb}MB / ${totalMb}MB — الاستكمال يكمل من هنا", color = Color(0xFF80CBC4))
+                                        Spacer(Modifier.height(4.dp))
+                                    }
                                     if (dlState.activeTierId == bundle.tierId) {
                                         LinearProgressIndicator(
                                             progress = { dlState.progress },
@@ -404,7 +374,7 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
 
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(onClick = { scope.launch { downloadManager.downloadBundle(bundle) } }) {
-                                            Text(if (dlState.isPaused && dlState.activeTierId == bundle.tierId) "استكمال" else "تحميل الحزمة")
+                                            Text(if (savedMb > 0) "استكمال التحميل" else "تحميل الحزمة")
                                         }
                                         if (dlState.isDownloading && dlState.activeTierId == bundle.tierId) {
                                             OutlinedButton(onClick = { downloadManager.pause() }) { Text("إيقاف") }
@@ -418,5 +388,24 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
                 }
             }
         }
+    }
+}
+
+// الحالة المزاجية تلقائية من فهم الكلام، بلا خانات اختيار
+fun detectEmotionFromText(text: String): RobotEmotion {
+    val t = text.lowercase()
+    fun has(vararg words: String) = words.any { t.contains(it) }
+    return when {
+        has("اختبئ", "اختبي", "تخبى", "hide") -> RobotEmotion.HIDING
+        has("راقب", "مراقبة", "monitor") -> RobotEmotion.MONITORING
+        has("ههه", "ضحك", "نكتة", "مضحك", "lol") -> RobotEmotion.LAUGHING
+        has("غاضب", "زعفان", "معصب", "angry") -> RobotEmotion.ANGRY
+        has("حزين", "زعلان", "بكيت", "sad") -> RobotEmotion.SAD
+        has("خجل", "حشمان", "shy") -> RobotEmotion.SHY
+        has("نعسان", "نوم", "تعبان", "sleep") -> RobotEmotion.SLEEPY
+        has("واو", "مفاجأة", "wow") -> RobotEmotion.SURPRISED
+        has("فرحان", "سعيد", "مبروك", "رائع", "happy") -> RobotEmotion.HAPPY
+        has("؟", "?", "علاش", "كيفاش", "واش", "لماذا", "كيف") -> RobotEmotion.THINKING
+        else -> RobotEmotion.LISTENING
     }
 }

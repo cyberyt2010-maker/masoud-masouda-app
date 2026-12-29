@@ -37,13 +37,18 @@ class ModelDownloadManager(private val context: Context) {
         _state.value = _state.value.copy(isPaused = true, isDownloading = false, statusMessage = "تم الإيقاف المؤقت")
     }
 
+    fun existingBytes(bundle: ModelBundle): Long {
+        val dir = File(context.filesDir, "models/${bundle.tierId}")
+        return bundle.components.sumOf { c -> File(dir, c.fileName).let { if (it.exists()) it.length() else 0L } }
+    }
+
     fun deleteBundle(bundle: ModelBundle) {
         val dir = File(context.filesDir, "models/${bundle.tierId}")
         if (dir.exists()) dir.deleteRecursively()
         _state.value = DownloadUiState(statusMessage = "تم حذف الحزمة بنجاح")
     }
 
-    suspend fun downloadBundle(bundle: ModelBundle) = withContext(Dispatchers.IO) {
+    suspend fun downloadBundle(bundle: ModelBundle, attempt: Int = 0): Unit = withContext(Dispatchers.IO) {
         pauseRequested = false
         val dir = File(context.filesDir, "models/${bundle.tierId}").apply { mkdirs() }
         _state.value = DownloadUiState(
@@ -78,11 +83,17 @@ class ModelDownloadManager(private val context: Context) {
                         return@withContext
                     }
 
+                    if (response.code == 416) {
+                        // الملف مكتمل أصلاً على الجهاز
+                        _state.value = _state.value.copy(progress = 1f, downloadedMb = existingBytes / (1024 * 1024), totalMb = existingBytes / (1024 * 1024))
+                        return@use
+                    }
                     val body = response.body ?: return@withContext
-                    val totalBytes = existingBytes + body.contentLength().coerceAtLeast(0L)
-                    var downloaded = existingBytes
+                    val append = existingBytes > 0L && response.code == 206
+                    val totalBytes = if (component.expectedBytes > 0) component.expectedBytes else (if (append) existingBytes else 0L) + body.contentLength().coerceAtLeast(0L)
+                    var downloaded = if (append) existingBytes else 0L
 
-                    FileOutputStream(targetFile, existingBytes > 0L).use { output ->
+                    FileOutputStream(targetFile, append).use { output ->
                         val buffer = ByteArray(16 * 1024)
                         val input = body.byteStream()
                         while (coroutineContext.isActive) {
@@ -125,10 +136,17 @@ class ModelDownloadManager(private val context: Context) {
                 statusMessage = "الحزمة مكتملة وجاهزة للتشغيل محلياً"
             )
         } catch (e: Exception) {
-            _state.value = _state.value.copy(
-                isDownloading = false,
-                statusMessage = "انقطع الاتصال، يمكنك الاستكمال لاحقاً."
-            )
+            if (attempt < 5 && !pauseRequested) {
+                _state.value = _state.value.copy(statusMessage = "انقطع الاتصال، إعادة محاولة تلقائية مع حفظ التقدم...")
+                kotlinx.coroutines.delay(3000L * (attempt + 1))
+                downloadBundle(bundle, attempt + 1)
+            } else {
+                _state.value = _state.value.copy(
+                    isDownloading = false,
+                    isPaused = true,
+                    statusMessage = "انقطع الاتصال، التقدم محفوظ ويمكنك الاستكمال."
+                )
+            }
         }
     }
 
