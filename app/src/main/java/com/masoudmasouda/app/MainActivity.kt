@@ -498,9 +498,20 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
                                         Text("${dlState.statusMessage} (${dlState.downloadedMb}MB / ${dlState.totalMb}MB)", color = Color.White)
                                     }
 
+                                    val bundleComplete = downloadManager.isBundleComplete(bundle)
+                                    val isActiveBundle = downloadManager.activeTierId() == bundle.tierId
+                                    if (bundleComplete) {
+                                        Text(if (isActiveBundle) "الحزمة مكتملة وهي النشطة ✓" else "الحزمة مكتملة ✓ اختارها باش تولي النشطة", color = Color(0xFF69F0AE))
+                                        Spacer(Modifier.height(6.dp))
+                                    }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (bundleComplete && !isActiveBundle) {
+                                            Button(onClick = { downloadManager.setActiveTier(bundle) }) {
+                                                Text("اختارها")
+                                            }
+                                        }
                                         Button(onClick = { scope.launch { downloadManager.downloadBundle(bundle) } }) {
-                                            Text(if (savedMb > 0) "استكمال التحميل" else "تحميل الحزمة")
+                                            Text(if (bundleComplete) "إعادة فحص" else if (savedMb > 0) "استكمال التحميل" else "تحميل الحزمة")
                                         }
                                         if (dlState.isDownloading && dlState.activeTierId == bundle.tierId) {
                                             OutlinedButton(onClick = { downloadManager.pause() }) { Text("إيقاف") }

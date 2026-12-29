@@ -19,8 +19,11 @@ class LocalBrain(private val context: Context) {
     private val mutex = Mutex()
 
     fun downloadedModelFile(): File? {
-        // أقوى حزمة مكتملة التحميل أولا
-        for (bundle in ModelCatalog.bundles.reversed()) {
+        // الحزمة المختارة أولا، وإلا أخف حزمة مكتملة (الهواتف الضعيفة)
+        val active = context.getSharedPreferences("masoud_billing", Context.MODE_PRIVATE)
+            .getString("active_chat_tier", null)
+        val ordered = ModelCatalog.bundles.sortedByDescending { it.tierId == active }
+        for (bundle in ordered) {
             val dir = File(context.filesDir, "models/${bundle.tierId}")
             for (c in bundle.components) {
                 val f = File(dir, c.fileName)
@@ -37,12 +40,18 @@ class LocalBrain(private val context: Context) {
             ?: return "ما نزلتش الحزمة بعد. اضغط زر التحميل من فوق ونزل الحزمة الخفيفة، وبعدها نهدر معاك."
         return withContext(Dispatchers.Default) {
             try {
+                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                val mi = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+                if (engine == null && mi.availMem < 450L * 1024 * 1024) {
+                    return@withContext "ذاكرة الهاتف ممتلئة درك (${mi.availMem / (1024 * 1024)}MB خالية). سكر التطبيقات المفتوحة وعاود كلمني، باش ما نطيحش."
+                }
                 if (engine == null || loadedPath != model.absolutePath) {
                     engine?.close()
                     engine = Engine(
                         EngineConfig(
                             modelPath = model.absolutePath,
                             backend = Backend.CPU(),
+                            maxNumTokens = 1024,
                             cacheDir = context.cacheDir.path
                         )
                     ).also { it.initialize() }
@@ -60,7 +69,7 @@ class LocalBrain(private val context: Context) {
                     conversation.sendMessageAsync(userText).collect { chunk -> sb.append(chunk.toString()) }
                 }
                 sb.toString().trim().ifBlank { "هممم، ما لقيتش واش نقول. عاود قولي." }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 engine = null; loadedPath = null
                 "صرا مشكل في تشغيل الحزمة على هاد الهاتف: ${e.message ?: e.javaClass.simpleName}. جرب تعاود، وإذا بقى المشكل قولي."
             }

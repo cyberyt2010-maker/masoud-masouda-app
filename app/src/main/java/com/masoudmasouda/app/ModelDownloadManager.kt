@@ -42,6 +42,29 @@ class ModelDownloadManager(private val context: Context) {
         return bundle.components.sumOf { c -> File(dir, c.fileName).let { if (it.exists()) it.length() else 0L } }
     }
 
+    fun isBundleComplete(bundle: ModelBundle): Boolean {
+        val dir = File(context.filesDir, "models/${bundle.tierId}")
+        return bundle.components.all { c ->
+            val f = File(dir, c.fileName)
+            f.exists() && c.expectedBytes > 0 && f.length() >= c.expectedBytes
+        }
+    }
+
+    fun activeTierId(): String? =
+        context.getSharedPreferences("masoud_billing", Context.MODE_PRIVATE)
+            .getString("active_chat_tier", null)
+
+    fun setActiveTier(bundle: ModelBundle): Boolean {
+        if (!isBundleComplete(bundle)) return false
+        context.getSharedPreferences("masoud_billing", Context.MODE_PRIVATE)
+            .edit().putString("active_chat_tier", bundle.tierId).apply()
+        _state.value = _state.value.copy(
+            activeTierId = bundle.tierId, isReady = true,
+            statusMessage = "تم اختيار الحزمة وهي النشطة الآن"
+        )
+        return true
+    }
+
     fun deleteBundle(bundle: ModelBundle) {
         val dir = File(context.filesDir, "models/${bundle.tierId}")
         if (dir.exists()) dir.deleteRecursively()
@@ -129,6 +152,8 @@ class ModelDownloadManager(private val context: Context) {
                 }
             }
 
+            // اختيار تلقائي: الحزمة المكتملة تولي هي النشطة بلا زر إضافي
+            setActiveTier(bundle)
             _state.value = _state.value.copy(
                 progress = 1f,
                 isDownloading = false,
