@@ -9,7 +9,6 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -31,10 +30,12 @@ class LocalBrain(private val context: Context) {
         return null
     }
 
-    suspend fun reply(userText: String, character: CharacterType): String = mutex.withLock {
-        val model = downloadedModelFile()
+    suspend fun reply(userText: String, character: CharacterType): String {
+        mutex.lock()
+        try {
+        val model: File = downloadedModelFile()
             ?: return "ما نزلتش الحزمة بعد. اضغط زر التحميل من فوق ونزل الحزمة الخفيفة، وبعدها نهدر معاك."
-        withContext(Dispatchers.Default) {
+        return withContext(Dispatchers.Default) {
             try {
                 if (engine == null || loadedPath != model.absolutePath) {
                     engine?.close()
@@ -64,5 +65,6 @@ class LocalBrain(private val context: Context) {
                 "صرا مشكل في تشغيل الحزمة على هاد الهاتف: ${e.message ?: e.javaClass.simpleName}. جرب تعاود، وإذا بقى المشكل قولي."
             }
         }
+        } finally { mutex.unlock() }
     }
 }
