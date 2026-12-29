@@ -39,7 +39,11 @@ enum class RobotEmotion(val labelAr: String) {
     SURPRISED("دهشة"),
     DIZZY("دوخة"),
     MONITORING("مراقبة"),
-    HIDING("اختباء")
+    HIDING("اختباء"),
+    DANCE("رقص"),
+    CURIOUS("فضول"),
+    OOPS("أوبس"),
+    EXCITED("تحمس")
 }
 
 enum class RobotAccessory(val labelAr: String) {

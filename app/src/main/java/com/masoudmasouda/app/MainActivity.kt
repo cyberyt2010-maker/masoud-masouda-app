@@ -30,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -69,9 +70,25 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
     var keyboardInput by remember { mutableStateOf("") }
     var showDownloadSheet by remember { mutableStateOf(false) }
     var showMonitoringGallery by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showDeskMode by remember { mutableStateOf(false) }
+    val appSettings = remember { AppSettings(context) }
     var selectedPhoto by remember { mutableStateOf<MonitoringPhoto?>(null) }
     var replyText by remember { mutableStateOf("") }
     val brain = remember { LocalBrain(context) }
+    val conversation = remember { ConversationStateMachine() }
+    // أول دخول للتطبيق: طلب إذن الكاميرا والميكروفون مباشرة
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { /* الرفض ما يوقفش التطبيق: الكتابة تبقى خدامة */ }
+    LaunchedEffect(Unit) {
+        permissionLauncher.launch(
+            arrayOf(
+                android.Manifest.permission.CAMERA,
+                android.Manifest.permission.RECORD_AUDIO
+            )
+        )
+    }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(Unit) {
         var engine: TextToSpeech? = null
@@ -90,6 +107,7 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
     fun askBrain(text: String) {
         if (text.isBlank()) return
         val detected = detectEmotionFromText(text)
+        conversation.transitionTo(ConversationState.THINKING)
         emotion = RobotEmotion.THINKING
         variationSeed = variationGen.nextVariation(RobotEmotion.THINKING)
         replyText = "هممم..."
@@ -98,8 +116,10 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
             replyText = answer
             emotion = if (detected == RobotEmotion.THINKING || detected == RobotEmotion.LISTENING) RobotEmotion.SPEAKING else detected
             variationSeed = variationGen.nextVariation(emotion)
+            conversation.transitionTo(ConversationState.SPEAKING)
             speak(answer)
             delay(4000)
+            conversation.transitionTo(ConversationState.IDLE)
             emotion = RobotEmotion.CALM
         }
     }
@@ -158,6 +178,39 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
         }
     }
 
+    // حياة الوجه: رمش طبيعي + نظرة تتجول + تنفس
+    var blinkClosed by remember { mutableStateOf(false) }
+    var gazeX by remember { mutableFloatStateOf(0f) }
+    var gazeY by remember { mutableFloatStateOf(0f) }
+    var breathOffset by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val scheduler = BlinkScheduler()
+        while (true) {
+            delay(scheduler.nextDelayMs())
+            blinkClosed = true; delay(scheduler.closedMs); blinkClosed = false
+            if (scheduler.isDoubleBlink()) {
+                delay(scheduler.doubleGapMs)
+                blinkClosed = true; delay(scheduler.closedMs); blinkClosed = false
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        val wanderer = GazeWanderer()
+        while (true) {
+            delay(wanderer.restMs())
+            val (tx, ty) = wanderer.nextTarget()
+            gazeX = tx; gazeY = ty
+        }
+    }
+    LaunchedEffect(emotion) {
+        val amp = Breathing.amplitudePx(emotion)
+        val half = Breathing.periodMs(emotion) / 2
+        while (true) {
+            breathOffset = -amp / 2; delay(half)
+            breathOffset = amp / 2; delay(half)
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         // 1. الوجه التفاعلي (فردي أو شاشة مقسومة)
         if (!isSplitScreen) {
@@ -168,6 +221,9 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
                 accessory = accessory,
                 tiltDegrees = tiltDegrees,
                 audioLevel = if (emotion == RobotEmotion.SPEAKING || emotion == RobotEmotion.LISTENING) 0.7f else 0.1f,
+                modifier = Modifier
+                    .offset(x = (gazeX * 14).dp, y = (gazeY * 8 + breathOffset).dp)
+                    .graphicsLayer(scaleY = if (blinkClosed) 0.92f else 1f),
                 onPetOrTickle = { handlePetOrTickle() }
             )
         } else {
@@ -208,25 +264,30 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
                     onClick = {
                         activeCharacter = if (activeCharacter == CharacterType.MASOUD) CharacterType.MASOUDA else CharacterType.MASOUD
                     },
-                    modifier = Modifier.clip(CircleShape).background(Color.Gray.copy(alpha = 0.22f))
+                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
                 ) { Icon(Icons.Default.SwapHoriz, contentDescription = "تبديل الشخصية", tint = activeCharacter.primaryGlow) }
 
                 IconButton(
                     onClick = { isSplitScreen = !isSplitScreen },
-                    modifier = Modifier.clip(CircleShape).background(Color.Gray.copy(alpha = 0.22f))
+                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
                 ) { Icon(Icons.Default.Splitscreen, contentDescription = "شاشة مقسومة", tint = activeCharacter.primaryGlow) }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 IconButton(
                     onClick = { showMonitoringGallery = true },
-                    modifier = Modifier.clip(CircleShape).background(Color.Gray.copy(alpha = 0.22f))
+                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
                 ) { Icon(Icons.Default.PhotoCamera, contentDescription = "صور المراقبة", tint = activeCharacter.primaryGlow) }
 
                 IconButton(
                     onClick = { showDownloadSheet = true },
-                    modifier = Modifier.clip(CircleShape).background(Color.Gray.copy(alpha = 0.22f))
+                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
                 ) { Icon(Icons.Default.Download, contentDescription = "الحزم", tint = activeCharacter.primaryGlow) }
+
+                IconButton(
+                    onClick = { showSettings = true },
+                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
+                ) { Icon(Icons.Default.Settings, contentDescription = "الإعدادات", tint = activeCharacter.primaryGlow) }
 
             }
         }
@@ -238,7 +299,7 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 96.dp, start = 24.dp, end = 24.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(Color.Gray.copy(alpha = 0.30f))
+                    .background(Color(0xFF111A2B).copy(alpha = 0.88f))
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) { Text(replyText, color = Color.White) }
         }
@@ -251,6 +312,10 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
             ) {
                 SmallFloatingActionButton(
                     onClick = {
+                        // مقاطعة: المستخدم يهدر، الروبوت يسكت ويسمع
+                        tts?.stop()
+                        conversation.transitionTo(ConversationState.LISTENING)
+                        emotion = RobotEmotion.LISTENING
                         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-DZ")
@@ -260,12 +325,12 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
                             replyText = "خدمة التعرف على الصوت ما هيش متوفرة في هاد الهاتف، اكتبلي بالكيبورد."
                         }
                     },
-                    containerColor = Color.Gray.copy(alpha = 0.28f),
+                    containerColor = Color(0xFF111A2B),
                     contentColor = activeCharacter.primaryGlow
                 ) { Icon(Icons.Default.Mic, contentDescription = "كلام") }
                 SmallFloatingActionButton(
                     onClick = { showKeyboardBar = true },
-                    containerColor = Color.Gray.copy(alpha = 0.28f),
+                    containerColor = Color(0xFF111A2B),
                     contentColor = activeCharacter.primaryGlow
                 ) { Icon(Icons.Default.Keyboard, contentDescription = "كتابة") }
             }
@@ -448,6 +513,29 @@ fun MasoudMasoudaApp(context: Context, downloadManager: ModelDownloadManager) {
                     }
                 }
             }
+        }
+    }
+
+    if (showSettings) {
+        SettingsScreen(
+            character = activeCharacter,
+            settings = appSettings,
+            onOpenDeskMode = { showSettings = false; showDeskMode = true },
+            onOpenDownloads = { showSettings = false; showDownloadSheet = true },
+            onClose = { showSettings = false }
+        )
+    }
+    if (showDeskMode) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            DeskModeScreen(
+                character = activeCharacter,
+                onSpeakAnnouncement = { speak(it) }
+            )
+            IconButton(
+                onClick = { showDeskMode = false },
+                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
+                    .clip(CircleShape).background(Color.Gray.copy(alpha = 0.35f))
+            ) { Icon(Icons.Default.Close, contentDescription = "إغلاق الوضع المكتبي", tint = Color.White) }
         }
     }
 }
